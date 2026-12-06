@@ -39,6 +39,8 @@
     "url": "https://github.com/xgame1024/dsh-desktop-plus/issues"
   },
   "peerDependencies": {
+    "@deepseek-ai/dsh-llm": "*",
+    "@deepseek-ai/dsh-tools": "*",
     "@deepseek-ai/schemastery": "*",
     "react": "*",
     "react-dom": "*"
@@ -48,7 +50,7 @@
     "access": "public"
   },
   "scripts": {
-    "check": "node --check lib/index.js && node --check lib/config.js && node --check lib/names.js && node --check lib/session-admin.js && node --check lib/rewind-admin.js && node --check lib/surface-order.js && node --check lib/client.js && node --check lib/client.sessions.js && node --check lib/client.rewind.js && node --check lib/client.preview.js",
+    "check": "node --check lib/index.js && node --check lib/config.js && node --check lib/names.js && node --check lib/session-admin.js && node --check lib/rewind-admin.js && node --check lib/surface-order.js && node --check lib/client.js && node --check lib/client.sessions.js && node --check lib/client.rewind.js && node --check lib/client.preview.js && node --check lib/suggest-replies.js && node --check lib/client.suggest.js",
     "prepack": "npm run check"
   },
   "dsh": {
@@ -66,6 +68,7 @@
         "@deepseek-ai/dsh-client-ui-sidebar",
         "@deepseek-ai/dsh-client-ui-sidebar-right",
         "@deepseek-ai/dsh-client-ui-context-menu",
+        "@deepseek-ai/dsh-client-shortcuts",
         "@deepseek-ai/dsh-client-ui-workspace"
       ]
     }
