@@ -2,12 +2,15 @@
 #
 # It inserts the Host half of the dsh-desktop-plus bundle. The same package carries
 # the Web client half (package.json `dsh.client`), which adds the session rows
-# and the per-message retraction controls.
+# and the per-message retraction controls. The Host half also keeps every blank
+# session on one permission preset (`setAutoApproval`, ported from dsh-auto-review-default).
 #
 # User overrides belong in the profile's own cordis.patch.yml, addressed by row id:
 #   - id: dsh-desktop-plus
 #     config:
 #       allowLiveSessionDelete: false
+#       setAutoApproval:
+#         preset: auto
 - insert:
     - id: dsh-desktop-plus
       name: 'dsh-desktop-plus'
