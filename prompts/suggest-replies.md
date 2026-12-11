@@ -1,0 +1,1 @@
+Candidate replies: when the turn's last message leaves the user picking between options, paths or next steps, call {{tool}} with candidates ({{range}}: each self-contained, one click away from being sent, genuinely different from the others); when in doubt, offer them if they help.

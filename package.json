@@ -13,6 +13,7 @@
   },
   "files": [
     "lib/**/*.js",
+    "prompts/*.md",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
