@@ -124,103 +124,39 @@ dsh plugin --profile desktop add link:/absolute/path/to/dsh-desktop-plus
 
 [MIT](LICENSE)
 
-## 分屏工作区（0.3.0）
+## 分屏工作区
 
-分屏**接替的是产品自己的对话面板**（不额外叠一层）：注册进 `main` 时用 `key: 'conversation'` + 更低的 `priority` 把它 shadow 掉，所以外壳眼里的 `activePanelId` 始终是 `null`。这一条决定了三件事：
+分屏**不接管、不 shadow** 产品的会话面板：原生 `main.conversation` 照常渲染，原生 header（标题/面包屑、预设徽标、View 标签行、utilities、corner、`…` 菜单、子智能体入口、会话面板入口）原样保留。分屏只通过向 `conversation.hero.frame`（`conversation.content` factory 声明的 `hoc` 槽，可追加）注册一层 HOC 来介入：
 
-- `DocumentTitle` 照常把会话名写进窗口标题；
-- `RightbarRoot` 照常显示右侧栏（`visible = activePanelId === null`），右侧栏在分屏里照常可用，连它的 `ExpandButton` 也会正常执行 `actions.open(sessionId)`；
-- `layout.selectPanel` 全程用不上，开机就是这个界面。
-
-**启动即分屏**：应用打开时，当前会话已经铺满主栏成为一个 pane，开机即是，无需先拖一下。没选中会话时（新建对话首页）渲染产品自己的空白首页——`conversation.content` 的 `hero` 分支，那一屏留给产品自己，不塞进 pane。
-
-**跟随产品导航**：左栏点一个会话行就是产品自己的 `uiWorkspace.openSession`，焦点 pane 跟着换（已经是 tab 就切过去，否则替换焦点 pane 当前那个 tab）；反过来点 pane 里的 tab / 面包屑，调的也是同一个 `openSession`，所以窗口标题、右侧栏、草稿与 pane 始终一致。两个方向共用一个 `syncing` 闸门，各自只走一次。
+- **单屏**：HOC 原样返回 `children`，原生标题栏 + 原生正文 + 原生输入框，一个像素都不改。
+- **多屏**：HOC 不渲染原生滚动体，改为在 **content 区域** 内渲染 pane 树。每个 pane 用产品自己的 `conversation.content` factory（`embedded` 变体）渲染该会话的正文与输入框，默认使用原生 `views`（View 按原生方式切换正文，不再有侧栏式轨迹/统计）。聚焦 pane 的关闭按钮挂在原生标题栏右侧的 utilities 行（`…` 菜单旁），只关聚焦 pane、只在多于一个 pane 时出现。
+- **header 跟随聚焦**：点击（或键盘聚焦）某个 pane 就把产品当前会话切到它（`uiWorkspace.openSession`），原生 header 随之显示该会话的标题、View 选中态、预设选择器、`…` 菜单、预览开关与右侧栏按钮；View 标签的操作也作用于聚焦 pane。聚焦 pane 带一圈产品焦点色的内描边（`data-dsh-plus-pane-active`），一眼可辨。侧栏点一个会话行时，该会话已在某个 pane 中则聚焦它，否则替换聚焦 pane 的会话。
+- **新会话全屏**：分屏时点「新会话」（或当前会话仍是空白首页）时，分屏宿主让位，原生全屏空白首页接管 content 区域；空白会话仍同步进聚焦 pane，发出首条消息、会话离开空白态后分屏自动回来。此时隐藏 pane 关闭按钮。
 
 | 手势 | 结果 |
 | --- | --- |
-| 把左侧会话行拖到某个 pane 的**中间 / 标题栏** | 加一个选项卡（这个会话已在别的 pane 里就搬过来） |
-| 拖到某个 pane 的**四边 25%** | 在那一侧拆出新 pane（同样是搬） |
-| 拖选项卡到别的 pane | 移动过去 |
-| 拖选项卡到某个 pane 的**四边 25%** | 在那一侧拆出新 pane，选项卡跟着搬过去；**拖自己所在 pane 的边缘也行**，前提是那个 pane 里还有别的选项卡留下来（只剩一张时这一拖等于「切到它」，省掉一个和原 pane 内容重复的空壳） |
+| 单屏：把左侧会话行拖到 content **中部** | 打开该会话（产品原生导航，仍是单屏） |
+| 单屏：拖到 content **四边 25%** | 在那一侧拆出两屏：当前会话 + 拖入会话 |
+| 多屏：拖到某个 pane **中部** | 打开到这个 pane：该会话已在别的 pane 就聚焦那边，否则替换这个 pane 的会话 |
+| 多屏：拖到某个 pane **四边 25%** | 在那一侧拆出新 pane（该会话已在别的 pane 就移过来，原 pane 随之消失；就是本 pane 当前会话则无操作） |
 | 拖 pane 之间的分隔条 | 改比例 |
-| 点标题栏右侧的 × | 关当前选项卡；pane 空了就消失 |
+| 点标题栏右侧的关闭按钮（多于一个 pane 时） | 关闭当前聚焦的 pane |
 
-最后一个 pane 的最后一个选项卡常驻屏幕：这个界面就是对话界面，屏幕上总有东西，所以那时不画 ×。
+关到只剩一个 pane 时自动回到 100% 原生单屏；最后一个 pane 不会显示 `×`。
 
-布局记在 `localStorage['dsh-desktop-plus.split.v2']`，重启恢复；会话名单落定之后才拿它去校验，所以冷启动不会把存下来的布局误判成「会话都删了」。同一会话只在一个 pane 里：拖到别的 pane 是**搬过去**（原来那个 pane 空了就跟着消失），拆屏时也是搬进新 pane；存下来的布局里如果有重复，加载时按树的顺序只留第一个，所以带重复的旧布局会自愈。
+布局记在 `localStorage['dsh-desktop-plus.split.v3']`，重启恢复；会话名单落定之后才拿它去校验，所以冷启动不会把存下来的布局误判成「会话都删了」。每个 pane 只承载一个会话，同一个会话也只在一个 pane 里：拆屏和拖拽遵循这条不变式；存下来的布局里如果有重复，加载时按树的顺序只留第一个，所以带重复的旧布局会自愈。单屏与多屏通过 pane 数量区分，layout 仍是一个分屏树。
 
-一个 pane 可以放多个会话：除当前那个之外，其余收成标题栏右端的小 chip。想加一个，就把会话行拖到那个 pane 的**中间或标题栏**；`v1` 时代的旧布局按新语义重来，第一次启动从「当前会话一个 pane」开始。
+### 实现要点与边界
 
-### 每个 pane 的选项卡条
-
-每个 pane 顶部是一条**选项卡条**：这个 pane 里的会话就是选项卡，**18px / 22px / 字重 500**（比分屏之外的标题栏大两号——并排摆着好几个会话，标题是唯一能分辨它们的东西）；当前那张用产品自己的活跃态（`--dsw-alias-state-business-primary` 蓝字 + 下方 2px 同色横条、`border-radius: 2px`），其余是 `--dsw-alias-label-tertiary`，悬停提到 secondary。**相邻选项卡彼此分开**：每张选项卡是一块内缩 5px 的 chip（`border-radius: 6px 6px 0 0`，**上圆下直**，因为它要落在行底那条线上），chip 之间留 2px 缝，缝里一条 0.5px 的 `--dsw-alias-border-l3` 竖线把两张都空闲的选项卡分开；**底色一律留白**：悬停只提词色，当前那张靠 business 蓝字和横条，选项卡上没有任何阴影或填色块，整条带子是和标题栏齐平的平面。选项卡最小 136px、最宽 268px，标题文本最宽 216px。**这一行自己带一条下划线**：整行底边一条 1px 的 `--dsw-alias-border-l3`，标题栏和内容因此有一条明确的分界；当前选项卡的横条**左右撑满整个选项卡宽度**（不再内缩 10px、没有圆角）、加高到 3px 压在它上面，所以蓝条完整盖在灰线之上，也和选项卡两侧边缘对齐。关闭 × 只在悬停或当前选项卡上出现；最后一个 pane 的最后一张选项卡常驻，不带 ×。选项卡可拖动换位 / 拖到别的 pane 就是移过去。
-
-View 的条目在选项卡条右侧（编辑器组放自己动作的位置），仍是产品那套 business 蓝下划线，手势保持原样；它自己停在 14px / 18px / 500，高度 42px 与选项卡条齐平，蓝下划线因此仍落在行底那条线上。其中 `轨迹 / 统计` 走的是**开关侧栏**，见下一节。
-
-### 子智能体入口（悬浮在聊天区左上角）
-
-产品的「查看子智能体」是 `conversation.session.header.actions` 里的一条 entry，而那个 slot 归 `main.conversation`——和上面同一个 ownership 问题，分屏接管对话面板之后它就跟着页头一起不见了。分屏把它做成一枚**悬浮在聊天区左上角的胶囊**：`position: absolute` 钉在 pane 正文那个盒子里（`top: 6px; left: 10px`），**一点布局都不占**——会话有没有下级、入口显示不显示，聊天区的高度都不变，正文滚动它也钉在原地。它没塞回选项卡条，也没做成标题栏下面的一行：那一行归标题和拖拽落点，挤个计数进去就是跟 tab 抢宽度。外观是**只有底色、没有边的胶囊**：常态一层不透明底色（`--dsw-alias-bg-base`），既没有 `border` 也没有任何 elevation ——这套主题里**每个** elevation 令牌的第一条阴影都是 `--dsw-elevation-stroke`（`0 0 0 0.5px`）自己就带着一条环，正是这颗胶囊不该有的边。挡住滚到底下的消息靠的是那层不透明底色；悬停 / 按下 / 展开的着色是**叠在底色上**的（`background-image` 盖在 `background-color` 上），因为那几个 interactive 令牌是半透明的，直接换会把字透出来。`z-index: 8` 取的是产品自己那条悬浮带（正文 sticky chrome 是 6–7，输入区是 9）。
-
-- 触发器照产品那个画：用户图标 + 直接下级数量，12px 计数，28px 高的紧凑按钮，和右边的 `…`、预览、侧栏三个按钮同一套度量；有子智能体在跑时图标角上多一个 5px 的 business 蓝脉冲点（产品那边是换成共享的 ongoing loader，这里换成不占计数位置的一个点）。
-- 点开是一个浮层：每个直接子智能体一行——**状态点**（进行中 / 已完成 / 未运行）、创建描述 + 智能体名、模式与状态，右侧上排 token 合计、下排活跃耗时。耗时只在有子智能体运行时每秒走一次，浮层收起就停。
-- 点一行 = 产品的 `uiWorkspace.openSession({parentSessionId, childSessionId, mode})`，和原生产品的目录是同一个动作，所以焦点 pane、窗口标题、右侧栏一起跟着换——分屏是「跟随产品导航」，所以焦点 pane 的那个选项卡会被这个子会话**换掉**（回程靠上面那条返回键）；行尾的箭头 = 把同一个地址开进**右侧栏的聊天页**（`dsh-resource://subagentchat/…`，`preferNewPane`），这个 pane 里看的东西不动，Parent 也还在。
-- 目录读不到或为空时不显示，不留一个写着 0 的空入口；只有**读取失败**才显示入口，浮层里给出原因和「重试」。
-- **子会话那一屏换成返回键**：原生产品把这一格交给页头谱系（面包屑 + 兄弟切换），分屏没有 lineage 那个 slot——照抄「子会话不显示入口」就等于走进死路，第一版就是这么翻的。现在这个 pane 显示 `← 父会话标题`，点一下走产品自己的 `openSession(parent)` 回去；父会话 id 先问 `ctx.sessions.subagentAddress()`（不打开也能答的直接父地址），拿不到再看会话行的 `parentId`，两个都没有才是根会话、入口照常列下级。
-- 数据全是产品自己的：`useSessions`（`projectionsBySession.subagentCatalog` 与 `byId`）、`useSessionStatus`（实时 running）、`ctx.sessions.refreshProjections`（每次打开读一层「父 + 直接子」的投影，token 与耗时就住在子会话自己的投影里）。**拖进来的 pane** 没走过产品自己的 open，投影可能一次都没读过，所以入口会先替这个会话读一次（每个会话一次，失败不重试，等你在浮层里点「重试」）。渲染用的是产品 primitives 的 `IconUsersOutlineRegular` 与 `StateDot`，拿不到时退回手画的同形替代。
-- 它**只列直接下级，不展开树**：点一行就进那个子会话，那个 pane 的入口随即变成它的下级——在分屏里这条路径比在原生产品的下拉里一层层展开更顺，因为它落在真正的 pane 上，而不是一个临时菜单。
-- 触发器只认**点击**，没做产品那套 150ms 悬停展开：这枚胶囊就悬在正文上缘，鼠标在消息之间移动会顺手扫过它，弹来弹去的浮层比点一下更烦。
-
-**当前边界**：浮层里没有「共享任务」区块（Team 模式那条 footer）——它挂在 `conversation.session.header.actions.subagent.footer`，同样归产品；这里只做子智能体目录本身。
-
-### 轨迹 / 统计：侧栏与正文并存
-
-产品把两条 View 和 `对话` 平铺在同一排选项卡上，点哪条就把整个对话换掉。那样读不动：轨迹是一条条请求和工具调用，统计是逐轮的上下文 / 耗时 / 缓存表，它们要说的都是「刚才那几句为什么这样花」，必须和消息**同时**在场才有意义。
-
-所以分屏把 `trajectory` 和 `stats` 从「切换正文」改成「开一列侧栏」：
-
-- 点击标题栏 View 行里的 `轨迹` / `统计` 就是开、再点一次就是关。**两条互斥**：开第二条会替换第一条。**侧栏自身不设头部**：第二个选项卡栏、标题行、× 都省掉，开关和选中态都在那条 View 行上，选中态和 `对话` 被选中时是同一套（business 蓝字 + 行上的 2px 下划条），同一时刻只有一条是选中态；开着轨迹时点回 `对话` 会顺手收掉侧栏。状态只记一条（`localStorage['dsh-desktop-plus.side.v1']`，`{ view, width }`），是整个工作区一份而不是每个 pane 一份——和对话预览同一条规则：你打开的那张表是关于你在做的事，不是关于某一个格子。
-- 侧栏**在预览列的右边**，是整个工作区最外边那一列。这个 `views` 局部槽渲染在 `[data-conversation-scroll]` 里面，在流里加一列只会被预览压住，所以侧栏是个 **portal**：它挂进 `[data-conversation-content]` 这块盒子（预览列自己也定位在这块里），钉在该盒子右边缘，同时把自身宽度发布成 `--dsh-plus-side-width`——预览列用同一个变量向左让位（`right: calc(gap + var(--dsh-plus-side-width))`），滚动区把这条带补进 `padding-right`，三者各占一块，谁也不盖谁。左边缘 8px 命中条拖动改宽度（双击回到 380px，方向键 ±24px），宽度只夹下限 220，上限是它钉进去的那块工作区盒子——轨迹一行请求、统计一张花费表都是越宽越好读，所以这一列不吃固定最大值，拖到你屏幕边缘为止；高度就是它钉进去的**那块盒子本身**：`top: 0; bottom: 0`，和预览列同一条上下边，两列的底边跟对话一起落齐。这里**不写计算**是有原因的——描述可见区域的那两个量（`--dsh-conversation-viewport-height`、`--dsh-composer-height`）是产品挂在滚动区那块**子盒**上的，而这一列 portal 在外层的 `[data-conversation-content]`，压根继承不到：早先那条 `calc()` 一直在吃自己的 `100dvh - 152px` 兜底，每个窗口高度都不一样，分屏里更是差得远。铺到底不挡输入框：输入框是滚动区里的 sticky 座，`z-index: 9` 压在列（`6`）上面；两条 View 自己也各自留了底部余量（`--dsh-trajectory-bottom-clearance`、统计表自己的 `padding-bottom`）。列身是 **flex 列**，这一点是必须的：View 是装在产品的 `.viewArea` 里进来的，那个盒子的 `flex: 1`（embedded 阶段是 `flex: 1 0 auto`）只有在 flex 父容器下才成立——普通块里 View 只长到自己的内容高度，列却继续往下长，于是短表格的页脚停在面板中间、下面半列空着。中间那层 slot 锚点是 `display: contents`，所以链路是「列身 > `.viewArea` > View 根」，View 自己的 `height: 100%` 才有确定的参照。还有一条被**主动清掉**的继承：输入框高度（`--dsh-composer-height`）。轨迹的 `--dsh-trajectory-bottom-clearance` 和统计表自己的 `padding-bottom` 都在底部留出这一个高度——因为产品里它们是**满宽 View**，就压在浮动的输入框底下。这一列不是：输入框留在列的 `padding-right` 让出来的那块地方，**在列的左边**，所以它们在这里留的是一条毫无遮挡的空带（就是「底下还有一截」那条）。`SideSeat` 把这条测量在列宿主上置 `0px`，余量塌回 View 自己的几像素边距；产品自己的子盒（滚动区）留着它自己那份，别处一切照旧。内容比列长就在列内自己滚。
-- 会话还是空白（没有第一轮）时这一列不出现：轨迹和统计那时候都没有内容，占着宽度只会让人以为坏了。
-- 开发者工具关掉时 `轨迹` 就不在名单里，存下来的侧栏状态随之静默收起，重新打开工具再回来。
-
-技术上只有一种做法：`conversation.session` 这个槽是 `conversation.content` factory 的子槽，一个 slot 名字只归一个 owner，插件拿不到第二次声明，自己的 slot 里也就调不到 `renderSlot`。分屏之所以能画第二份，是因为它本来就在那个 factory 的 `views` 局部槽里（`EmbeddedChat`）——那里拿到的 `renderSlot` 绑定的正是这个 factory，于是可以渲染**两次**同一个会话槽，一次给正文、一次给侧栏，各自带自己的 `view` owner prop。代价是 `conversation.session` 的两次挂载共享同一个会话 store（草稿持久化会被绑两次，写的是同一份草稿），换来的是两条 View 用的是产品自己的实现，不必照着画一遍。
-
-**当前边界**：一列只服务一个 View。想同时看轨迹和统计，得等产品在 `conversation.view` 之外再开一条座位——现在两条 View 一前一后共用同一列。切换 View 就是换一次 `conversation.session` occurrence 的 `view`，那张表的滚动位置不跨 View 保留。
-
-它不是原生产品的标题栏，原因是硬的：DSH 里一个 slot 名字只能由一个 entry 声明，`conversation.header` 归 `main.conversation` 所有，插件再声明一次会直接抛 `slot "…" is already declared`，并连带把 ui-conversation 自己的注册打挂；`registerFactory` 走的是同一段校验，公共的渲染入口只此一条。所以 chrome 用产品自己的**数据和扩展点**画出来：
-
-- 选项卡标题：`useSessions` 的行数据（`displayTitle`、`parentId`、`origin`）；有父会话时完整链路放在该选项卡的 tooltip 里（`父 / 子`）；
-- View 切换：`ctx.slots.entriesOfSlot('conversation.view')` 的真实名单，所以别的插件注册的 View 也会出现；切换靠 `conversation.content` 的 `views` 局部槽 + `conversation.session` 的 `view` owner prop，每个 pane 各自独立。条目在选项卡条右边；
-- 右侧「…」：产品自己的 root factory `contextMenu.button`（`sessionHeader` 目标），菜单项和原生完全一致；
-- 只有选项卡横向滚动，右侧动作常驻；`data-window-drag-exclude` 与产品同一套约定（只在 macOS 生效）。
-
-pane 之间的分隔条照产品的列拖拽手柄（`AppFrame.module.css` 的 `.handle`）：**不画可见的条**，只有 8px 命中区 + 中间一条 0.5px 的 `--dsw-alias-border-l3`，光标 `col-resize` / `row-resize`。整个样式表只用 token：token 没定义就和产品一起坏，绝不写成“差不多”的十六进制兜底。
-
-**当前边界**：别的插件 / 产品自己往 `conversation.session.header.actions`、`.utilities`、`.corner`、`.lineage` 里挂的东西渲染不出来——那些 slot 归 `conversation.session.header` 所有，插件拿不到声明。
-
-**打开右侧栏**是唯一的例外——那个角落的入口只此一处：产品的那个按钮是 `sidebar-right` 的 `ExpandButton`，挂在 `conversation.session.header.corner`。
-
-分屏把它放在**右上角那个 pane 的标题栏最右侧**（`dsh-plus-pane-actions` 的末位，编辑器组放自己动作的位置），不再单独占一行：
-
-- 一个按钮管整个工作区，每个 pane 共用——右侧栏只有一列，入口也就一处，所以它只出现在树里管右上角的那片 pane 上（行分裂取 `b`、列分裂取 `a`，递归到叶子）；
-- 调的是产品的 `ctx.get('sidebarRight').toggleExpanded()`，规则也一样：按钮只在右侧栏收起时出现，展开后由右侧栏自己的 chrome 负责收起；
-- 按钮本体就是产品 primitives 里的紧凑 `Button`（`size="sm"` + `icon`），和旁边那个「…」菜单按钮是同一个组件、同一套度量，不是照着画的近似样式；图标用 `IconPanelLeftOutlineRegular` 并 `scaleX(-1)` 镜像，和产品自己的 corner 展开按钮同一个字形。primitives 拿不到时退回一段照抄紧凑 `Button` 度量（高 28px、内距 `0 10px`、`--dsw-radius-sm`、16px 图标，所以只有图标时也是 36px 宽）的 `button`；
-- 它能用，是因为上面那条 shadow 换来的：右侧栏座位拿到 `active = true` 才会执行 `actions.open(sessionId)` 把 session surface 挂上（`SidebarRight.tsx`），surface 挂上了 `toggleExpanded()` 才有东西可展开；
-- 没有 pane 的空白首页没有标题栏可挂，那一个状态下按钮浮在工作区右上角（`.dsh-plus-sidebar-float`，绝对定位，不占高度）。
-
-**对话预览**是同一类问题，但换了做法：预览列挂在 `conversation.session.header.utilities` 那一条 entry 上（`ConversationPreviewAnchor` 把整列 portal 到 `[data-conversation-content][data-conversation-session=…]`），标题栏复刻拿不到那个 slot，整列就跟着消失。所以分屏**自己声明了一个座位**：`plus.split.pane.utility`（`kind: 'list'`、`scope: 'session'`，挂在 pane 标题栏的右侧动作区、用该 tab 的 session reference 做 Provider）；`client.preview.js` 在向原来的 utilities 注册之外，再向这个座位注册一次，每个 pane 各自有预览列。
-
-预览列**自成一个裸列**：顶部「对话预览」标题栏、底部「跟随 / 回到当前」栏、左侧分割线都省掉，**背景透明**——它就是贴着对话右边缘的一列 Turn 梯子，浮在正文的留白上。开关挪进 pane 标题栏，**在「…」菜单左边**（`PaneHeader` 里那个 `h(PreviewToggle)`，编辑器组放自己视图动作的位置）：它开的是列而不是换正文，所以不跟 `对话 / 轨迹 / 统计` 抢同一排。按钮本体就是右边「…」菜单和侧栏展开按钮用的那个产品紧凑 `Button`（`size="sm"` + 产品自己的 `IconChevronLeft/RightOutlineRegular`，展开指右、收起指左），三个控件同一个组件，度量不可能再走散：高 28px、内距 `0 10px`（只有图标时 36px 宽）、`--dsw-radius-sm`、primary 墨色、悬停铺 `--dsw-alias-interactive-bg-hover`、按下 `--dsw-alias-interactive-bg-active`。primitives 拿不到时才退回手写同款度量的 `button`。箭头跟着状态走——展开时指向右（点它收到右边去），收起时指向左（点它放回来）。列和按钮长在两棵互不相干的树上（列是 portal，按钮在 pane chrome），所以状态走 entry 里那一个共享小 store（`runtime.previewCollapsed`，`read` / `write` / `toggle` / `subscribe`，落盘仍是 `localStorage['dsh-desktop-plus.preview.collapsed']`）：按钮写、列订阅。
-
-收起后是一个**固定窗口**，没有滚动条：28px 宽、透明底、不画面板和分割线，游标（当前那条蓝横条）永远钉在带子的垂直中线上，滑动的是梯子本身——`.dpt-ticks` 绝对定位在 `top:50%` 上，按 `-(序号 × 10 + 5)` 平移，所以选中的那一轮正好落在中线上，上下各露出邻居。
-
-两种手势都只负责「选一轮」：**滚轮**一格挪一轮（trackpad 的细碎 delta 会先累积到一格再走，`ctrl/⌘` 让给浏览器缩放），**点**任意一条直接跳过去；两者最终都走同一个 `jumpTo`，所以正文会跟着滚到那一轮并闪一下。滚轮监听是手工绑的 `passive: false`——React 的合成事件不保证能 `preventDefault`，那样滚轮会顺手把背后的正文也滚走。
-
-展开态用**同一套模型**，只是量法不同：`.dpt-list` 也是 `position: relative; overflow: hidden` 的取景框，`.dpt-ladder` 绝对定位在 `top: 50%` 上，按「当前那一行自己的 `offsetTop + 高度/2`」反推平移量——行高不固定（两行提问、两行回复、可能还有一条状态行），所以不能像导轨那样用「序号 × 10」。两种状态因此是同一个交互：**游标不动，内容在它下面滑**；滚轮一格一轮，点击直接跳。
-
-代价说清楚：展开态的列表是**固定窗口**，窗口里始终只有当前轮上下各几行，想看更远的回合就滚轮或点击过去（正文会跟着滚到那里）。想要两者兼得，只能给列表加「滚到边缘就切回滚动」，那就不再是这套模型。
-
-**命中区照原生那样做**：每一轮是一块 28px 宽 × 10px 高的透明 hit box，2px 的横条只是它的 `::before`（12px，悬停 16px，当前 18px 蓝、右对齐）；整条其余部分 `pointer-events: none`，所以收起来之后那一条是「看得见、点得准、但不挡操作」的。想重新展开就点标题栏那个按钮。
+- 分屏 HOC 层（`conversation.hero.frame`）在单屏时原样返回 `children`；分屏时只做一件事：把原生滚动体返回 `null` 隐藏掉。pane 树由注册在 `shell.overlay` 的 root 作用域宿主组件渲染，`createPortal` 进宿主自己持有的一个常驻 DOM 节点（位于 `conversation.content` factory 的 React ancestry 之外，避免 factory 递归渲染报错）。该节点挂在主面板列上（`main` 槽出口的父元素，跨会话切换不会重挂载），以 fixed 定位覆盖在外层 `[data-conversation-content]` 的矩形上，并随内容盒的尺寸/位置变化、会话切换与布局事件重新贴合。宿主声明了 session 作用域子槽 `plus.split.body` 与 `plus.split.pane.utility`，因此拿到 `SessionProvider` 与 `renderSlot`；每个 pane 用 `SessionProvider` 绑定自己的会话后再渲染原生正文与该 pane 的预览锚点。内层 pane 里的 `conversation.hero.frame` 通过 React context（`PaneGuard`）识别出「这是 pane 内部」，原样返回它自己的 `children`。
+- pane 树挂在 root 作用域的稳定宿主里，portal 容器始终是同一个节点，不随聚焦切换变化：聚焦切换导致外层 `main.conversation`（header 与外层内容盒）重挂载时，pane 组件既不重挂载也不丢滚动位置/输入状态，只有覆盖矩形与 `data-dsh-plus-split` 标记被重新同步到新的内容盒。
+- 原生 header 只有一份（聚焦会话的那一份），所以非聚焦 pane 没有独立标题栏；聚焦状态由 pane 上的 pointer down / focus 捕获并调用 `openSession`，聚焦 pane 通过 `data-dsh-plus-pane-active` 画出焦点色内描边。每屏的 `data-dsh-plus-group` 仍是拖拽命中与预览锚点定位的依据。关闭按钮注册进 `conversation.session.header.utilities`（与预览开关同一行、`…` 菜单左侧），作用对象是当前聚焦 pane，原生 New Session 空白首页期间隐藏。
+- **新会话空白首页**：产品点「新会话」会复用或创建一个 blank Session 并把它设为当前会话；`isNewSessionHome()`（当前会话不存在，或 roster 行的 `blank === true`）为真时，`conversation.hero.frame` 放行原生滚动体、`SplitHost` 卸下 pane 宿主节点，原生全屏空白首页可见。`watchProduct` 在每次刷新后比较该状态，因为空白态进出不会改动 pane 树，`syncFromCurrent` 本身不会触发通知。
+- **对话预览**（既有功能）：开关注册进原生 `conversation.session.header.utilities`（plus 自己的 entry，`runtime.previewCollapsed` 共享状态落盘在 `localStorage['dsh-desktop-plus.preview.collapsed']`）。单屏时预览锚点仍在原生 utilities 里，挂到原生内容盒；分屏时每个 pane 通过宿主声明的 session 作用域子槽 `plus.split.pane.utility`（带 `paneId`）各自渲染预览锚点，并按 `[data-dsh-plus-group=…]` 找到本 pane 的内容盒，因此**每屏都带自己的预览列**、只服务各自会话；此时原生 header 的锚点自动让位，避免给聚焦 pane 叠出第二列。让位的依据是 `<html>` 上的 `data-dsh-plus-split-active` 根标记（随每次布局变化同步写入，而非晚一帧才挂上的 pane 宿主节点），所以聚焦切换重挂载原生 header 时锚点不会先抢到被隐藏的外层内容盒并残留一列；锚点同时观察该标记，单屏↔分屏切换时立即重新解析宿主。预览列本身仍是一列裸的 Turn 梯子（透明底、无头部、无分割线）。
+- **拖拽期间屏蔽产品投放区**：拖起会话行时 `<html>` 标上 `data-dsh-plus-split-dragging`，`PANE_CSS` 把产品的 `[data-drop-zone]`（折叠右栏的「在侧边栏打开」虚框与输入框的会话引用投放区）藏起来，否则它们的毛玻璃卡片以 z-index 72 盖住 pane 的投放预览、把整个分屏区糊掉；这一手势的落点完全由分屏层的 drag capture 处理。
+- 分屏时外层原生 `[data-conversation-content]` 会被标上 `data-dsh-plus-split`：隐藏它自己的宽度手柄；pane 不再嵌套在该内容盒内，外层 `hero` 阶段的居中规则也就影响不到 pane 自己的滚动体（各自的 `embedded` 阶段规则独立生效）。
+- 聚焦切换会调用产品 `openSession` 改变当前会话，原生 `main.conversation`（header 与外层 content 盒）会随会话绑定重挂载；pane 树在 root 作用域宿主里保持挂载，宿主把常驻节点重新对齐到新的外层内容盒，因此聚焦切换只换 header，不刷新各个 pane。
+- 面板切换（插件管理页等 `activePanelId !== null`）时原生会话区不渲染，分屏拖拽层同步让位。
 
 ## 分叉即归档（0.3.0）
 
